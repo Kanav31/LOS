@@ -1,0 +1,10 @@
+# Copy this file to application-local.properties (same folder you run the app from)
+# and put your own local values here. application-local.properties is git-ignored,
+# so real passwords never get committed.
+
+db.url=jdbc:mysql://localhost:3306/lending_db
+db.username=root
+db.password=your_mysql_password
+
+# Uncomment to run the application "as of" a fixed business date
+# business.date=2026-10-26

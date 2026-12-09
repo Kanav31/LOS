@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loan App Explained</title>
+<meta name="claude:search" content="A plain-language explainer of a small Java and MySQL loan origination console application. It walks through the loan journey from draft to exit, each module, how the code is layered, the safety ideas behind money handling, and a short script for explaining it to someone else. Styled like a clean timetable with a route diagram of loan statuses.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a calm teaching document a beginner can retell
+   IDEA a railway timetable: the loan travels a fixed route through stations
+   PICTURE the route map of loan statuses, a red token travelling it, a branch to Rejected
+   COLOUR white ground, black ink, signal red for the moving loan and warnings, one grey
+   TYPE Archivo wide 800 for display + Archivo for text
+   LAYOUT title across the top, route full width beneath; numbered timetable rows below; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e0e0e);--ink:light-dark(#111111,#f2f2f2);--red:light-dark(#e4002b,#ff4d64);--grey:light-dark(#686868,#a3a3a3);--line:light-dark(#dcdcdc,#2c2c2c);--soft:light-dark(#f4f4f4,#181818)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{border-top:10px solid var(--ink);padding-bottom:12px}
+h1,h2,h3{font-stretch:112%;font-weight:800;letter-spacing:-.02em;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,52px);max-width:18ch}
+h2{font-size:clamp(26px,3.2vw,36px);margin-bottom:18px}
+h3{font-size:19px;margin-bottom:6px;letter-spacing:-.01em}
+.lede{font-size:18px;max-width:62ch;margin:16px 0 0}
+.muted{color:var(--grey)}
+p{max-width:70ch;margin:0 0 12px}
+.fig{position:relative;min-height:330px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+#route text{paint-order:stroke;stroke:var(--bg);stroke-width:4px;font-family:Archivo,sans-serif}
+.caption{font-size:14px;color:var(--grey);margin-top:6px}
+nav.scroll{display:flex;gap:6px 20px;flex-wrap:wrap;padding:14px max(5vw,16px);border-block:1px solid var(--line);font-size:15px}
+nav a{color:var(--ink);text-decoration:none;font-weight:600;white-space:nowrap}
+nav a:hover,nav a:focus-visible{color:var(--red)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;background:var(--bg);z-index:5}}
+section{border-top:1px solid var(--line)}
+.rows{display:grid;gap:0}
+.row{display:grid;grid-template-columns:clamp(64px,10vw,120px) minmax(0,1fr);gap:16px;padding:16px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.num{font-stretch:112%;font-weight:800;font-size:clamp(40px,6vw,64px);line-height:.9;color:var(--red)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.panel{background:var(--soft);padding:20px;border-radius:6px}
+.big{font-stretch:112%;font-weight:800;font-size:clamp(36px,5vw,56px);line-height:1;white-space:nowrap}
+.ok{color:light-dark(#16794a,#4ade80)}
+.bad{color:var(--red)}
+table{border-collapse:collapse;width:100%;font-size:15.5px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-weight:700;border-bottom:2px solid var(--ink)}
+td:first-child{font-weight:700;white-space:nowrap}
+.layer{display:grid;grid-template-columns:150px minmax(0,1fr) minmax(0,1.4fr);gap:16px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+.layer b{font-stretch:112%;font-size:22px;font-weight:800}
+.down{color:var(--grey);font-size:14px;padding-left:150px}
+pre{overflow-x:auto;background:var(--soft);padding:16px;border-radius:6px;font:14px/1.55 ui-monospace,Menlo,Consolas,monospace;margin:0}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;overflow-wrap:anywhere}
+.cm{color:var(--grey)}
+.code{position:relative;margin:10px 0 16px}
+.code button{position:absolute;top:8px;right:8px;font:600 13px Archivo,sans-serif;padding:6px 12px;min-height:32px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:4px;cursor:pointer}
+.code button:focus-visible{outline:2px solid var(--red)}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+.flow div{border:2px solid var(--ink);padding:10px 12px;border-radius:4px;font-size:15px}
+.flow div b{display:block}
+.outcome{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+ol.script{padding-left:22px;max-width:72ch}
+ol.script li{margin-bottom:8px}
+dl.qa dt{font-weight:700;margin-top:14px}
+dl.qa dd{margin:4px 0 0;max-width:72ch}
+footer{color:var(--grey);font-size:14px}
+@media(max-width:860px){.three{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.layer{grid-template-columns:110px minmax(0,1fr)}.layer span:last-child{grid-column:2}.down{padding-left:110px}}
+@media(max-width:600px){.two,.outcome{grid-template-columns:minmax(0,1fr)}table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px;border:0;padding:3px 0;white-space:normal}.stack td::before{content:attr(data-l);color:var(--grey);font-weight:400}.fig{min-height:520px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>How the Mini Loan app works</h1>
+  <p class="lede">A small Java program that does what a bank branch does with a loan request: register the person, check the rules, get two approvals, pay out once, and file it in the bank's main system. Everything is saved in a MySQL database.</p>
+  <div class="fig" id="routeFig" style="margin-top:22px"><svg id="route" role="img" aria-label="Route of a loan: Draft, Under review, Credit approval, Approved, Disbursed, Core banking push, Exit, with a branch to Rejected from review and credit approval"></svg></div>
+  <p class="caption">Every loan travels this route. It can only move forward one station at a time, and any wrong move is refused. Rejected is a dead end.</p>
+</div></header>
+
+<nav class="scroll" aria-label="Sections">
+  <a href="#story">The story</a><a href="#modules">Modules</a><a href="#money">EMI and FOIR</a><a href="#layers">Code layers</a><a href="#request">One request</a><a href="#safety">Safety ideas</a><a href="#jobs">Background jobs</a><a href="#run">How to run</a><a href="#tests">Testing</a><a href="#explain">Explain it</a><a href="#files">Where to look</a>
+</nav>
+
+<section id="story" class="band"><div class="wrap">
+  <h2>The story in seven steps</h2>
+  <div class="rows">
+    <div class="row"><div class="num">1</div><div><h3>Register the customer</h3><p>Name, date of birth, 10-digit mobile, address and ID details. The same mobile can never be registered twice.</p></div></div>
+    <div class="row"><div class="num">2</div><div><h3>Fill a loan form as a draft</h3><p>Personal or Education loan, amount, months, income, existing payments. A draft can still be edited. One customer can't have two open applications for the same loan type.</p></div></div>
+    <div class="row"><div class="num">3</div><div><h3>Submit: the computer checks the rules</h3><p>Age 21 to 60, amount and months within limits, minimum income, and at most 50% of income going to loan payments. If anything fails, the application is rejected straight away and <em>every</em> reason is listed.</p></div></div>
+    <div class="row"><div class="num">4</div><div><h3>A reviewer looks at it</h3><p>Approve, or reject with a written reason.</p></div></div>
+    <div class="row"><div class="num">5</div><div><h3>A credit officer gives the final yes</h3><p>On approval, the app writes an Application Form as a text file.</p></div></div>
+    <div class="row"><div class="num">6</div><div><h3>The money is paid out (simulated)</h3><p>Only approved loans, only once, always the full amount, with a payment reference that is never reused.</p></div></div>
+    <div class="row"><div class="num">7</div><div><h3>It is filed in the core banking system</h3><p>A background job copies the loan into the bank's main table and closes the application as Exit.</p></div></div>
+  </div>
+</div></section>
+
+<section id="modules" class="band"><div class="wrap">
+  <h2>The modules, one menu option each</h2>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Module</th><th>What it does</th><th>The rule it protects</th></tr></thead>
+    <tbody>
+      <tr><td>Customers</td><td>Add a customer; search by ID, name or mobile</td><td>Mobile exactly 10 digits and unique; birth date not in the future</td></tr>
+      <tr><td>Applications</td><td>Create, edit and submit drafts; view details</td><td>No second open application for the same loan type</td></tr>
+      <tr><td>Eligibility</td><td>Runs on submit: calculates EMI and FOIR, checks all rules</td><td>Shows every failed rule, not just the first</td></tr>
+      <tr><td>Review</td><td>Reviewer approves or rejects</td><td>Rejection needs a reason</td></tr>
+      <tr><td>Credit approval</td><td>Final approval and Application Form</td><td>Only after the reviewer said yes</td></tr>
+      <tr><td>Disbursement</td><td>Pays out the loan (no real money)</td><td>Approved only, once only, unique reference</td></tr>
+      <tr><td>Reports</td><td>Six summaries, e.g. money paid per month</td><td>The SQL lives in one file, <code>sql/reports.sql</code></td></tr>
+      <tr><td>Background jobs</td><td>Overdue-review alerts and the core banking push</td><td>Running twice never creates duplicates</td></tr>
+      <tr><td>History</td><td>Every step a loan went through, who did it, when</td><td>Each status change writes a history row</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section id="money" class="band"><div class="wrap">
+  <h2>Two money words: EMI and FOIR</h2>
+  <div class="two">
+    <div><p><b>EMI</b> is the fixed monthly payment. It comes from a standard formula using the amount, the interest rate and the number of months.</p>
+    <p><b>FOIR</b> says how much of a person's monthly income already goes to loan payments, including this new one. The bank allows at most 50%.</p>
+    <p class="muted">FOIR = (existing monthly payments + new EMI) ÷ monthly income × 100</p></div>
+    <div class="panel">
+      <p><b>Example:</b> ₹1,00,000 for 12 months at 12%, income ₹30,000</p>
+      <div class="big">₹8,884.88</div><p class="muted">monthly EMI</p>
+      <div class="two" style="gap:16px">
+        <div><div class="big ok" style="font-size:36px">46.28%</div><p class="muted">with ₹5,000 existing payments: passes</p></div>
+        <div><div class="big bad" style="font-size:36px">52.95%</div><p class="muted">with ₹7,000 existing payments: rejected</p></div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<section id="layers" class="band"><div class="wrap">
+  <h2>How the code is organised: a restaurant</h2>
+  <p>Each layer has one job and only talks to the layer below it. If a message is wrong, look in console; a rule is wrong, look in service; a query is wrong, look in dao.</p>
+  <div class="layer"><b>console</b><span><b style="font-size:16px">The waiter</b></span><span>Shows menus, reads what you type, prints results. Knows no rules.</span></div>
+  <div class="down">↓ asks</div>
+  <div class="layer"><b>service</b><span><b style="font-size:16px">The head chef</b></span><span>Knows every rule and decides what happens. Opens the database connection and decides when to save.</span></div>
+  <div class="down">↓ asks</div>
+  <div class="layer"><b>dao</b><span><b style="font-size:16px">The storekeeper</b></span><span>The only code that writes SQL. Fetches and stores, nothing else.</span></div>
+  <div class="down">↓ reads and writes</div>
+  <div class="layer"><b>MySQL</b><span><b style="font-size:16px">The storeroom</b></span><span>Keeps data permanently in 7 tables, and refuses bad data on its own (duplicate mobile, second payment).</span></div>
+  <div class="three" style="margin-top:22px">
+    <div class="panel"><h3>model</h3><p>Order slips: simple objects that carry data, like <code>Customer</code> or <code>LoanApplication</code>. No logic.</p></div>
+    <div class="panel"><h3>util</h3><p>Kitchen tools: EMI maths, Indian money format, settings, dates, the timer for background jobs.</p></div>
+    <div class="panel"><h3>Main.java</h3><p>The front door: load settings, check the database, start the timers, show the menu.</p></div>
+  </div>
+</div></section>
+
+<section id="request" class="band"><div class="wrap">
+  <h2>Follow one request: "add a customer"</h2>
+  <div class="two">
+    <div>
+      <h3>1. Model: the data holder</h3>
+      <p>A class is a blueprint. Fields are private and read through getters and setters, so nobody changes them by accident.</p>
+      <div class="code"><button type="button">Copy</button><pre><code>public class Customer {
+    private long customerId;
+    private String name;
+    private LocalDate dateOfBirth;
+    private String mobile;   <span class="cm">// text, so leading zeros survive</span>
+    public String getName() { return name; }
+}</code></pre></div>
+      <h3>2. Service: check the rules</h3>
+      <p><code>throw</code> stops the work and sends a friendly error to the screen. <code>try (...)</code> closes the database connection automatically.</p>
+      <div class="code"><button type="button">Copy</button><pre><code>List&lt;String&gt; errors = validateCustomerDetails(customer, today);
+if (!errors.isEmpty()) {
+    throw new BusinessException("Customer is not valid: " + ...);
+}
+try (Connection connection = DatabaseUtil.getConnection()) {
+    if (customerDao.findByMobile(connection, mobile) != null) {
+        throw duplicateMobileError(existing);
+    }
+    customer.setCustomerId(customerDao.insert(connection, customer));
+}</code></pre></div>
+    </div>
+    <div>
+      <h3>3. DAO: talk to the database</h3>
+      <p>The <code>?</code> marks are filled in safely. Gluing user text straight into SQL would let someone type SQL commands as their name (SQL injection).</p>
+      <div class="code"><button type="button">Copy</button><pre><code>String sql = "INSERT INTO customers (name, date_of_birth, mobile, ...) "
+           + "VALUES (?, ?, ?, ...)";
+try (PreparedStatement st = connection.prepareStatement(sql, RETURN_GENERATED_KEYS)) {
+    st.setString(1, customer.getName());
+    st.setObject(2, customer.getDateOfBirth());
+    st.setString(3, customer.getMobile());
+    st.executeUpdate();          <span class="cm">// runs the INSERT</span>
+    <span class="cm">// then read back the new customer_id</span>
+}</code></pre></div>
+      <h3>4. Database: the last safety net</h3>
+      <p>Even if the Java check were skipped, MySQL itself refuses a duplicate or a 9-digit mobile.</p>
+      <div class="code"><button type="button">Copy</button><pre><code>mobile CHAR(10) NOT NULL UNIQUE,
+CHECK (mobile REGEXP '^[0-9]{10}$')</code></pre></div>
+    </div>
+  </div>
+  <p class="caption">Code shortened for reading; the full versions are in <code>CustomerService.java</code>, <code>CustomerDao.java</code> and <code>sql/schema.sql</code>.</p>
+</div></section>
+
+<section id="safety" class="band"><div class="wrap">
+  <h2>Three ideas that make it safe for money</h2>
+  <div class="rows">
+    <div class="row"><div class="num">1</div><div>
+      <h3>Money uses BigDecimal, never double</h3>
+      <p>A <code>double</code> can't store most decimals exactly: 0.1 + 0.2 gives 0.30000000000000004. <code>BigDecimal</code> stores exact digits and rounds the way you learned at school. The 50% FOIR limit is checked as <code>(payments + EMI) × 100 ≤ 50 × income</code>, so no rounding can sneak a 50.00003% applicant through.</p>
+    </div></div>
+    <div class="row"><div class="num">2</div><div>
+      <h3>Transactions: all or nothing</h3>
+      <p>Paying out a loan needs several writes. If the program crashed halfway, a payment could exist for a loan still marked "approved", and it might be paid twice. A transaction saves all the writes together, or none of them.</p>
+      <div class="flow">
+        <div><b>Lock the loan</b>A second click waits its turn</div>
+        <div><b>Check</b>Approved? Not paid? Reference free?</div>
+        <div><b>Write 3 things</b>Payment, new status, history</div>
+        <div><b>Commit</b>Save all together</div>
+      </div>
+      <div class="outcome">
+        <div class="panel"><b class="ok">Everything worked</b><p>Commit: all three are saved at once.</p></div>
+        <div class="panel"><b class="bad">Anything failed</b><p>Rollback: none are saved, and the loan stays Approved. The menu has a Rollback Demo that fails on purpose to show this.</p></div>
+      </div>
+      <div class="code"><button type="button">Copy</button><pre><code>connection.setAutoCommit(false);      <span class="cm">// don't save yet</span>
+try {
+    ... lock, check, insert payment, change status, add history ...
+    connection.commit();             <span class="cm">// save everything</span>
+} catch (Exception e) {
+    DatabaseUtil.rollback(connection); <span class="cm">// undo everything</span>
+    throw e;                          <span class="cm">// still report the error</span>
+}</code></pre></div>
+    </div></div>
+    <div class="row"><div class="num">3</div><div>
+      <h3>Status moves are guarded</h3>
+      <p>Statuses are an <code>enum</code>, a fixed list, so a typo like "APROVED" can't compile. Before any move, the code checks the current status. The update itself only works if the status is still the old one, so two people can't both move the same loan.</p>
+      <div class="code"><button type="button">Copy</button><pre><code>UPDATE loan_applications SET status = ?
+WHERE application_id = ? AND status = ?   <span class="cm">-- only if still the old status</span></code></pre></div>
+    </div></div>
+  </div>
+</div></section>
+
+<section id="jobs" class="band"><div class="wrap">
+  <h2>Two jobs that run by themselves</h2>
+  <div class="two">
+    <div class="panel"><h3>Overdue review checker, once a day</h3><p>A supervisor who notices forgotten files. It finds applications waiting for a reviewer for <b>more than 2 days</b>, raises one alert for each, and saves the full waiting list as a CSV file. Running it again never makes a second alert, and it never changes a status.</p></div>
+    <div class="panel"><h3>Core banking push, every 30 seconds</h3><p>A clerk who files finished paperwork. It takes every paid-out loan, copies it into the core banking table and marks it Exit, one loan per transaction. If one fails, only that loan is undone and it is retried next time, even after a restart. A unique key stops duplicates.</p></div>
+  </div>
+  <p style="margin-top:16px">Both use Java's built-in timer, <code>ScheduledExecutorService</code>. Each job is wrapped in try/catch, because one uncaught error would silently stop that job forever. Every run is logged in the <code>utility_runs</code> table.</p>
+</div></section>
+
+<section id="run" class="band"><div class="wrap">
+  <h2>How to run it on your computer</h2>
+  <p>You need three things installed: <b>Java 17</b>, <b>Maven</b> (builds the project) and <b>MySQL 8</b> (the database). Run every command from the project folder.</p>
+  <div class="rows">
+    <div class="row"><div class="num">1</div><div>
+      <h3>Install the tools (macOS example)</h3>
+      <p>On Windows or Linux, install the same three tools with their normal installers. Check with <code>java -version</code> and <code>mvn -version</code>.</p>
+      <div class="code"><button type="button">Copy</button><pre><code>brew install openjdk@17 maven mysql@8.0
+brew services start mysql@8.0
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17</code></pre></div>
+    </div></div>
+    <div class="row"><div class="num">2</div><div>
+      <h3>Create the database and its tables</h3>
+      <p><code>schema.sql</code> creates the 7 tables. <code>seed.sql</code> adds fictional demo customers and loans in every status. Run it only once.</p>
+      <div class="code"><button type="button">Copy</button><pre><code>mysql -u root -p -e "CREATE DATABASE lending_db"
+mysql -u root -p lending_db &lt; sql/schema.sql
+mysql -u root -p lending_db &lt; sql/seed.sql</code></pre></div>
+    </div></div>
+    <div class="row"><div class="num">3</div><div>
+      <h3>Tell the app your MySQL password</h3>
+      <p>Don't type your real password into <code>application.properties</code>. Copy the example file (it is ignored by git) and set <code>db.password</code> there, or pass it when starting the app with <code>-Ddb.password=...</code>. If your MySQL root user has no password, skip this step.</p>
+      <div class="code"><button type="button">Copy</button><pre><code>cp application-local.properties.example application-local.properties
+<span class="cm"># then edit the db.password line in application-local.properties</span></code></pre></div>
+    </div></div>
+    <div class="row"><div class="num">4</div><div>
+      <h3>Build and test</h3>
+      <p>Compiles the code, runs the 83 tests, and produces one runnable file: <code>target/mini-loan-origination.jar</code>. The database tests use a separate <code>lending_test_db</code> and are skipped if MySQL isn't reachable.</p>
+      <div class="code"><button type="button">Copy</button><pre><code>mvn clean package</code></pre></div>
+    </div></div>
+    <div class="row"><div class="num">5</div><div>
+      <h3>Start the app</h3>
+      <p>The <code>business.date</code> setting makes the app behave as if today were 26 Oct 2026, the date the demo data is built around. Leave it out to use the real date. You'll see the main menu; type a number and press Enter. Choose 0 to exit.</p>
+      <div class="code"><button type="button">Copy</button><pre><code>java -Dbusiness.date=2026-10-26 -jar target/mini-loan-origination.jar</code></pre></div>
+      <p class="muted">If something is wrong, the app says so at startup: for example "Cannot use the database", with the reason, or a list of bad settings.</p>
+    </div></div>
+    <div class="row"><div class="num">6</div><div>
+      <h3>Try a first loan</h3>
+      <p>Menu 1 → create a customer. Menu 2 → create an application for them (Personal, ₹1,00,000, 12 months, income 30,000, existing payments 5,000), then submit it: you'll see EMI ₹8,884.88 and FOIR 46.28%. Then menu 3 to review, menu 4 for credit approval, menu 5 to pay out, and menu 8 to see the full history. A full demo script is in <code>docs/demo-guide.md</code>.</p>
+    </div></div>
+  </div>
+</div></section>
+
+<section id="tests" class="band"><div class="wrap">
+  <h2>How we know it works</h2>
+  <div class="three">
+    <div><div class="big">83 / 83</div><p class="muted">automated tests passed, none skipped (run on 8 Dec 2026)</p></div>
+    <div><div class="big">50</div><p class="muted">unit tests: EMI, FOIR, every age and amount boundary, money format. No database needed.</p></div>
+    <div><div class="big">33</div><p class="muted">integration tests against a real MySQL test database: workflow, duplicates, rollback, jobs, all 6 reports.</p></div>
+  </div>
+  <p style="margin-top:12px">The app was also run by hand against MySQL through the whole route, including duplicate checks, the rollback demo and a restart. Every case and its evidence is in <code>docs/test-cases.md</code>.</p>
+</div></section>
+
+<section id="explain" class="band"><div class="wrap">
+  <h2>Explain it to anyone in one minute</h2>
+  <div class="two">
+    <ol class="script">
+      <li>"It's a console app in Java with a MySQL database that handles a loan from request to payout."</li>
+      <li>"A customer applies; the app instantly checks age, limits, income, and that loan payments stay at or under half the income."</li>
+      <li>"Then a reviewer and a credit officer approve it, and the app writes an Application Form."</li>
+      <li>"The payout happens exactly once, inside a transaction, so it is fully saved or not saved at all."</li>
+      <li>"Two background jobs flag forgotten reviews daily and file paid loans into core banking every 30 seconds, without duplicates."</li>
+      <li>"The code is layered: console for screens, service for rules, DAO for SQL, MySQL constraints as the final safety net."</li>
+    </ol>
+    <dl class="qa">
+      <dt>Why no Spring or Hibernate?</dt><dd>The assignment asks for Core Java and JDBC so every step is visible and explainable.</dd>
+      <dt>Why BigDecimal?</dt><dd>double can't hold money exactly; BigDecimal can.</dd>
+      <dt>What stops a double payout?</dt><dd>A row lock, a status check, and a unique key on the payments table.</dd>
+      <dt>What is a DAO?</dt><dd>A class whose only job is running SQL for one table.</dd>
+      <dt>What if the push job crashes?</dt><dd>That loan rolls back to Disbursed and is picked up on the next run.</dd>
+      <dt>Why PreparedStatement?</dt><dd>It fills values safely and prevents SQL injection.</dd>
+    </dl>
+  </div>
+</div></section>
+
+<section id="files" class="band"><div class="wrap">
+  <h2>Where to look in the code</h2>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Read in this order</th><th>What you'll learn</th></tr></thead>
+    <tbody>
+      <tr><td>sql/schema.sql</td><td>The 7 tables and the rules the database enforces</td></tr>
+      <tr><td>model/</td><td>Plain data classes and the status enum</td></tr>
+      <tr><td>util/FinancialCalculator.java</td><td>EMI and FOIR with BigDecimal; easiest place to start</td></tr>
+      <tr><td>service/EligibilityService.java</td><td>All loan rules in one place</td></tr>
+      <tr><td>dao/CustomerDao.java → service/CustomerService.java → console/CustomerMenu.java</td><td>One complete feature from bottom to top</td></tr>
+      <tr><td>service/DisbursementService.java</td><td>Transactions, locking and rollback</td></tr>
+      <tr><td>Main.java</td><td>How everything starts and stops</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<footer class="band"><div class="wrap">Stack: Java 17, MySQL 8, JDBC, Maven, JUnit 5. All customer names and numbers in the demo data are fictional.</div></footer>
+
+<script>
+{
+const stations=[["Draft","user fills form"],["Under review","rules passed"],["Credit approval","reviewer: yes"],["Approved","officer: yes"],["Disbursed","paid out once"],["Core banking push","copied to core"],["Exit","closed"]];
+const s=document.getElementById('route');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const txt=(x,y,t,o)=>`<text x="${x}" y="${y}" text-anchor="${o.a||'middle'}" font-size="${o.size||14}" font-weight="${o.w||400}" fill="${o.f||'var(--ink)'}">${esc(t)}</text>`;
+const dot=(x,y,f)=>`<circle cx="${x}" cy="${y}" r="10" fill="${f}" stroke="var(--bg)" stroke-width="3"/>`;
+const draw=()=>{
+  const W=s.clientWidth,H=s.clientHeight;if(!W||!H)return;
+  let out='';
+  if(W>=860){
+    const m=70,y=H*0.42,step=(W-2*m)/6,xs=stations.map((_,i)=>m+i*step);
+    const rx=(xs[1]+xs[2])/2,ry=H-58;
+    out+=`<line x1="${xs[0]}" y1="${y}" x2="${xs[6]}" y2="${y}" stroke="var(--ink)" stroke-width="6" stroke-linecap="round"/>`;
+    out+=[1,2].map(i=>`<line x1="${xs[i]}" y1="${y}" x2="${rx}" y2="${ry}" stroke="var(--red)" stroke-width="3" stroke-dasharray="7 6"/>`).join('');
+    stations.forEach(([n,w],i)=>{out+=dot(xs[i],y,i===6?'var(--red)':'var(--ink)')+txt(xs[i],y-26,n,{w:700})+txt(xs[i],y+34,w,{f:'var(--grey)',size:13})});
+    out+=dot(rx,ry,'var(--red)')+txt(rx+18,ry+5,'Rejected: a rule failed or someone said no',{a:'start',w:700,f:'var(--red)'});
+    if(!reduce)out+=`<circle r="7" cy="${y}" fill="var(--red)"><animate attributeName="cx" values="${xs[0]};${xs[6]}" dur="9s" repeatCount="indefinite"/></circle>`;
+  }else{
+    const x=Math.min(W*0.5,230),top=30,step=(H-60)/6,ys=stations.map((_,i)=>top+i*step);
+    const rx=x+(W-x)*0.5,ry=(ys[1]+ys[2])/2+step*0.6;
+    out+=`<line x1="${x}" y1="${ys[0]}" x2="${x}" y2="${ys[6]}" stroke="var(--ink)" stroke-width="6" stroke-linecap="round"/>`;
+    out+=[1,2].map(i=>`<line x1="${x}" y1="${ys[i]}" x2="${rx}" y2="${ry}" stroke="var(--red)" stroke-width="3" stroke-dasharray="7 6"/>`).join('');
+    stations.forEach(([n,w],i)=>{out+=dot(x,ys[i],i===6?'var(--red)':'var(--ink)')+txt(x-20,ys[i]-1,n,{a:'end',w:700})+txt(x-20,ys[i]+16,w,{a:'end',f:'var(--grey)',size:13})});
+    out+=dot(rx,ry,'var(--red)')+txt(rx,ry+30,'Rejected',{w:700,f:'var(--red)'});
+    if(!reduce)out+=`<circle r="7" cx="${x}" fill="var(--red)"><animate attributeName="cy" values="${ys[0]};${ys[6]}" dur="9s" repeatCount="indefinite"/></circle>`;
+  }
+  s.innerHTML=out;
+};
+const ro=new ResizeObserver(draw);ro.observe(s);
+document.querySelectorAll('.code button').forEach(b=>b.addEventListener('click',async()=>{
+  const code=b.nextElementSibling.innerText;
+  try{await navigator.clipboard.writeText(code);b.textContent='Copied'}catch(e){b.textContent='Select and copy'}
+  setTimeout(()=>{b.textContent='Copy'},1600);
+}));
+}
+</script>
+</body>
+</html>

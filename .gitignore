@@ -1,0 +1,8 @@
+target/
+output/
+application-local.properties
+*.class
+.idea/
+*.iml
+.vscode/
+.DS_Store
